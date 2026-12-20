@@ -1,0 +1,82 @@
+#include <WiFi.h>
+#include <HTTPClient.h>
+
+// 1. Update with your Wi-Fi credentials
+const char* ssid = "Asen_Guest";
+const char* password = "youLikeJazz?";
+
+// 2. Replace 192.168.1.100 with your server's actual local IP address
+// ("localhost" points to the ESP32 itself, not your server)
+const char* serverUrl = "http://192.168.68.52:5000/api/audio/play ";
+
+const int PIR_PIN = D1; // GPIO3 - connected to SR602 OUT
+const int LED_PIN = D2; // GPIO4 - connected to external LED + resistor
+
+int lastMotionState = LOW;
+
+void triggerAudioPost() {
+  if (WiFi.status() == WL_CONNECTED) {
+    HTTPClient http;
+    http.begin(serverUrl);
+    http.addHeader("Content-Type", "application/json");
+
+    String jsonPayload = "{\"sound\": \"max\"}";
+    Serial.print("Calling URL: ");
+    Serial.println(serverUrl);
+    Serial.println(jsonPayload);
+    int httpResponseCode = http.POST(jsonPayload);
+
+    if (httpResponseCode > 0) {
+      Serial.print("HTTP Response code: ");
+      Serial.println(httpResponseCode);
+    } else {
+      Serial.print("POST failed, error: ");
+      Serial.println(http.errorToString(httpResponseCode));
+    }
+
+    http.end();
+  } else {
+    Serial.println("Wi-Fi disconnected. Skipping HTTP POST.");
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(PIR_PIN, INPUT_PULLDOWN);
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, LOW);
+
+  // Connect to Wi-Fi
+  WiFi.begin(ssid, password);
+  Serial.print("Connecting to Wi-Fi");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("\nConnected! IP address: " + WiFi.localIP().toString());
+  Serial.println("SR602 Motion Sensor Ready...");
+}
+
+void _loop() {
+  int motionState = digitalRead(PIR_PIN);
+
+  if (motionState == HIGH) {
+    digitalWrite(LED_PIN, HIGH);
+    
+    // Only send POST when motion is first detected
+    if (lastMotionState == LOW) {
+      Serial.println("Motion detected -> LED ON & sending POST");
+      triggerAudioPost();
+      lastMotionState = HIGH;
+    }
+  } else {
+    digitalWrite(LED_PIN, LOW);
+    if (lastMotionState == HIGH) {
+      Serial.println("Motion stopped -> LED OFF");
+      lastMotionState = LOW;
+    }
+  }
+
+  delay(50);
+}
